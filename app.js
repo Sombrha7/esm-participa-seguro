@@ -17,10 +17,26 @@
   // El comprobante temporal se mantiene solamente durante esta pestaña.
   // No contiene el código original y NO identifica las respuestas guardadas.
   const TICKET_KEY='esm_encuesta_acceso_v3';
+  const ORDER_KEY='esm_encuesta_orden_v1';
+  const reading=window.ESM_SURVEY_READING;
   let temporaryTicket='';
+  let choiceSeed=0;
+  function newChoiceSeed(){
+    const random=window.crypto?.getRandomValues
+      ? window.crypto.getRandomValues(new Uint32Array(1))[0]
+      : Math.floor(Math.random()*4294967296);
+    choiceSeed=random||1;
+    try{sessionStorage.setItem(ORDER_KEY,String(choiceSeed));}catch(_){}
+    return choiceSeed;
+  }
+  function currentChoiceSeed(){
+    if(choiceSeed)return choiceSeed;
+    try{const n=Number(sessionStorage.getItem(ORDER_KEY));if(Number.isInteger(n)&&n>0&&n<=4294967295)return choiceSeed=n;}catch(_){}
+    return newChoiceSeed();
+  }
   const getTicket=()=>{try{return sessionStorage.getItem(TICKET_KEY)||temporaryTicket;}catch(_){return temporaryTicket}};
-  const saveTicket=t=>{temporaryTicket=t;try{sessionStorage.setItem(TICKET_KEY,t)}catch(_){/* Se conserva al menos mientras la pestaña no recargue */}};
-  const clearTicket=()=>{temporaryTicket='';try{sessionStorage.removeItem(TICKET_KEY)}catch(_){}};
+  const saveTicket=t=>{temporaryTicket=t;newChoiceSeed();try{sessionStorage.setItem(TICKET_KEY,t)}catch(_){/* Se conserva al menos mientras la pestaña no recargue */}};
+  const clearTicket=()=>{temporaryTicket='';choiceSeed=0;try{sessionStorage.removeItem(TICKET_KEY);sessionStorage.removeItem(ORDER_KEY);}catch(_){}};
   const $=(s)=>document.querySelector(s);
   const esc=(x)=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const number=(x)=>x==null?'—':String(x);
@@ -92,11 +108,12 @@
     const questions=store.questions.map((q,i)=>{
       const required=q.required!==false;
       if(q.type==='text')return `<div class="question"><div class="tag">PREGUNTA ${i+1} DE ${store.questions.length} · ${esc(q.dimension)} · OPCIONAL</div><h3>${esc(q.text)}</h3><label class="form-label"><textarea name="q-${esc(q.id)}" maxlength="1500" rows="5" placeholder="Puedes escribir una sugerencia breve (opcional)">${esc(store.answers[q.id]||'')}</textarea></label></div>`;
-      const options=Array.isArray(q.choices)&&q.choices.length?q.choices.map(c=>({value:String(c.id),label:c.text})):ratings.map(r=>({value:String(r.value),label:r.label}));
+      const options=Array.isArray(q.choices)&&q.choices.length
+        ? reading.shuffledOptions(q.choices.map(c=>({value:String(c.id),label:c.text})),currentChoiceSeed(),q.id)
+        : ratings.map(r=>({value:String(r.value),label:r.label}));
       return `<div class="question"><div class="tag">PREGUNTA ${i+1} DE ${store.questions.length} · ${esc(q.dimension)}</div><h3>${esc(q.text)}</h3><div class="rating" role="group" aria-label="${esc(q.text)}">${options.map(o=>`<label class="choice"><input type="radio" name="q-${esc(q.id)}" value="${esc(o.value)}" ${String(store.answers[q.id]??'')===o.value?'checked':''} ${required?'required':''}><span>${esc(o.label)}</span></label>`).join('')}</div></div>`;
     }).join('');
     root.innerHTML=intro+`<section class="card"><div class="section-label">ENCUESTA DE EMPODERAMIENTO EN SEGURIDAD</div><h2>Cuéntanos tu experiencia</h2><p class="muted">Selecciona tu área de trabajo, cargo y turno. Después, responde las preguntas según lo que ocurre realmente.</p>
-      ${notice('Encuesta sin nombre, RUT ni correo. El código no se guarda junto a las respuestas. Área, cargo y turno quedan asociados a la encuesta para el análisis administrativo confidencial.')}
       <form id="survey-form" class="form"><div class="form-grid"><label class="form-label">Área<select name="area" required>${selectOptions(store.areas,'','Selecciona tu área')}</select></label>
       <label class="form-label">Cargo<select name="cargo" required>${selectOptions(store.cargos,'','Selecciona tu cargo')}</select></label>
       <label class="form-label">Turno<select name="turno" required><option value="">Selecciona tu turno</option><option value="A">Turno A</option><option value="B">Turno B</option></select></label></div>
@@ -178,33 +195,6 @@
     }
     const noExperience=na?`${na} respuesta${na===1?'':'s'} corresponde${na===1?'':'n'} a “no aplica/no ha ocurrido”, por lo que la base interpretativa efectiva es menor. `:'';
     return sample+tendency+interpretation+noExperience+questionAction(q);
-  }
-  function segmentComparison(q,allRows){
-    const rows=(allRows||[]).filter(x=>String(x.question_id)===String(q.id));
-    const label={area:'Área/faena',cargo:'Cargo',turno:'Turno'};
-    if(!rows.length)return `<details class="segment-details" open><summary>Gráficos por área, cargo y turno</summary><p class="note">Todavía no existen respuestas clasificadas para esta pregunta.</p></details>`;
-    const grouped=new Map();
-    for(const r of rows){
-      const key=r.axis+'|'+r.segment;
-      if(!grouped.has(key))grouped.set(key,{axis:r.axis,name:r.segment,n:Number(r.segment_n||0),counts:new Map(),attention:0,valid:0});
-      const g=grouped.get(key),n=Number(r.n||0),score=r.score==null?null:Number(r.score);
-      g.counts.set(String(r.choice_id),n);
-      if(score!=null){g.valid+=n;if(score<=2)g.attention+=n;}
-    }
-    const groups=[...grouped.values()].map(g=>({...g,attentionPct:g.valid?round1(g.attention*100/g.valid):null}));
-    const legend=(q.choices||[]).map(c=>`<span><i class="seg-color seg-c${esc(c.position)}"></i>${esc(c.text)}</span>`).join('');
-    const panels=['area','cargo','turno'].map(axis=>{
-      const list=groups.filter(g=>g.axis===axis).sort((a,b)=>(b.attentionPct??-1)-(a.attentionPct??-1)||a.name.localeCompare(b.name,'es'));
-      if(!list.length)return `<section class="segment-axis"><h4>Gráfico por ${esc(label[axis])}</h4><p class="note">Sin respuestas clasificadas en este eje.</p></section>`;
-      const bars=list.map(g=>{
-        const pieces=(q.choices||[]).map(c=>{const n=Number(g.counts.get(String(c.id))||0),pct=g.n?round1(n*100/g.n):0;return pct?`<span class="seg-piece seg-c${esc(c.position)}" style="width:${pct}%" title="${esc(c.text)}: ${esc(n)} (${esc(pct)}%)"></span>`:''}).join('');
-        return `<div class="segment-row"><div class="segment-row-head"><strong>${esc(g.name)}</strong><span>N=${esc(g.n)}${g.attentionPct==null?'':` · señal de refuerzo ${esc(g.attentionPct)}%`}</span></div><div class="segment-bar">${pieces}</div></div>`;
-      }).join('');
-      return `<section class="segment-axis"><h4>Gráfico por ${esc(label[axis])}</h4>${bars}</section>`;
-    }).join('');
-    const ranked=groups.filter(g=>g.attentionPct!=null).sort((a,b)=>b.attentionPct-a.attentionPct||b.n-a.n);
-    const focus=ranked[0]&&ranked[0].attentionPct>0?`Mayor señal observada de refuerzo: ${label[ranked[0].axis]} “${ranked[0].name}” (${ranked[0].attentionPct}%, N=${ranked[0].n}).`:'No se observan señales críticas en los grupos analizados.';
-    return `<details class="segment-details" open><summary>Gráficos por área, cargo y turno</summary><p class="note confidentiality-note"><strong>Vista administrativa confidencial:</strong> se muestran resultados desde N=1. Un grupo pequeño puede permitir inferir una respuesta por contexto; no difundas capturas ni resultados individuales.</p><div class="segment-legend">${legend}</div><div class="segment-focus">${esc(focus)}</div><div class="segment-panels">${panels}</div></details>`;
   }
   function participationAxes(segments,questions){
     const first=(questions||[]).find(q=>q.type==='single_choice');
@@ -354,53 +344,179 @@
     const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
     const a=document.createElement('a');a.href=url;a.download='ESM_dashboard_encuestas_agrupadas.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
+  const lecturaLabel=key=>reading.bands.find(b=>b.key===key)?.label||({na:'No aplica / No ha ocurrido',unclassified:'Sin clasificación'})[key]||'';
+  function lecturaTramos(m){
+    return reading.bands.map(({key})=>{
+      const width=m.shares[key];
+      return width>0?`<span class="lectura-tramo lectura-${key}" style="flex:0 0 ${width}%"></span>`:'';
+    }).join('');
+  }
+  function lecturaGrafico(m){
+    if(m.inconsistent)return '<p class="lectura-no-data">El desglose no coincide con el total.</p>';
+    if(!m.valid)return '<p class="lectura-no-data">Sin respuestas válidas para calcular porcentajes.</p>';
+    const description=reading.bands.map(({key,label})=>label+': '+reading.pctText(m.shares[key])).join(' · ');
+    const values=reading.bands.map(({key,label})=>`<span title="${esc(label)}"><i class="lectura-${key}"></i>${esc(reading.pctText(m.shares[key]))}</span>`).join('');
+    return `<div class="lectura-plot" role="img" aria-label="${esc(description)}"><div class="lectura-barra" aria-hidden="true">${lecturaTramos(m)}</div><div class="lectura-valores" aria-hidden="true">${values}</div></div>`;
+  }
+  function lecturaBases(m){
+    const bits=[];
+    if(m.counts.na)bits.push(m.counts.na+' no aplica');
+    if(m.counts.unclassified)bits.push(m.counts.unclassified+' sin clasificar');
+    return `<div class="lectura-base"><strong>${m.inconsistent?'Base por revisar':esc(m.valid)+' de '+esc(m.total)+' válidas'}</strong>${bits.length?`<span>${esc(bits.join(' · '))}</span>`:''}${m.valid>0&&m.valid<5&&!m.inconsistent?'<span class="lectura-muestra">Muestra inicial</span>':''}</div>`;
+  }
+  function lecturaMapa(summaries){
+    const legend=reading.bands.map(({key,label})=>`<li><i class="lectura-${key}"></i>${esc(label)}</li>`).join('');
+    const rows=summaries.map((m,i)=>`<div class="lectura-fila">
+      <button type="button" class="lectura-dimension" data-lectura-target="lectura-p${i+1}" aria-label="Ver detalle de la pregunta ${esc(m.question.position)}: ${esc(m.question.dimension)}"><small>P${esc(m.question.position)}</small><strong>${esc(m.question.dimension)}</strong></button>
+      ${lecturaGrafico(m)}${lecturaBases(m)}</div>`).join('');
+    const signal=summaries.find(m=>m.frequency&&m.valid>0&&!m.inconsistent);
+    const frequency=signal?`<div class="lectura-reporte"><span class="lectura-reporte-etiqueta">P${esc(signal.question.position)} · RESPUESTA DE LA JEFATURA</span><p><strong>${esc(signal.frequency.any)} de ${esc(signal.valid)} respuestas válidas</strong> indican que se les pidió continuar sin controles al menos alguna vez. De esas respuestas, <strong>${esc(signal.frequency.frequent)}</strong> indican que ocurrió frecuentemente o siempre.</p></div>`:'';
+    return `<section class="card lectura-card lectura-mapa" aria-labelledby="lectura-mapa">
+      <div class="lectura-heading"><h3 id="lectura-mapa">Resultados por dimensión</h3><p>Porcentaje de respuestas válidas de cada pregunta.</p></div>
+      ${rows?`<ul class="lectura-leyenda" aria-label="Categorías de lectura">${legend}</ul>
+      <div class="lectura-eje" aria-hidden="true"><span>Dimensión</span><div><span>0 %</span><span>25 %</span><span>50 %</span><span>75 %</span><span>100 %</span></div><span>Base de respuestas</span></div>
+      <div class="lectura-filas">${rows}</div>`: '<p class="muted">Todavía no hay dimensiones disponibles para esta selección.</p>'}
+      ${frequency}
+      <details class="lectura-metodo"><summary>Cómo leer los resultados</summary><ul>
+        <li><strong>Favorable:</strong> alternativas con puntaje 4 o 5. <strong>Por reforzar:</strong> puntaje 3. <strong>Señal de alerta:</strong> puntaje 1 o 2.</li>
+        <li>En la pregunta sobre frecuencia de solicitudes para continuar sin controles, «Nunca» es favorable; «Rara vez» y «Algunas veces» quedan por reforzar; «Frecuentemente o siempre» es señal de alerta.</li>
+        <li>Los porcentajes se calculan sobre las respuestas de esas tres categorías. «No aplica / No ha ocurrido» y las respuestas sin clasificación no se incluyen.</li>
+        <li>Con menos de 5 respuestas válidas, la lectura es inicial y no se usa para ordenar prioridades. Esta encuesta orienta la prevención; no asigna niveles de riesgo CEAL-SM ni clasifica personas con Safety Test.</li>
+      </ul></details></section>`;
+  }
+  function lecturaPlan(summaries){
+    const plan=reading.suggestedPlan(summaries);
+    const cards=plan.items.map((item,i)=>`<article class="lectura-accion"><div class="lectura-accion-meta"><span>${i+1}</span><small>P${esc(item.position)} · ${esc(lecturaLabel(item.band))}</small></div>
+      <h4>${esc(item.title)}</h4><p class="lectura-evidencia">${esc(item.signal)}</p><dl><dt>Primer paso</dt><dd>${esc(item.action)}</dd><dt>Cómo verificarlo</dt><dd>${esc(item.verification)}</dd></dl></article>`).join('');
+    const empty=plan.comparable
+      ? 'No aparecen señales de alerta ni alternativas por reforzar en las dimensiones con al menos cinco respuestas válidas. Revisa igualmente las dimensiones con base inicial.'
+      : 'El panel sugiere prioridades cuando una dimensión reúne al menos cinco respuestas válidas. Mientras tanto, revisa las señales iniciales con el equipo.';
+    return `<section class="card lectura-card lectura-plan" aria-labelledby="lectura-plan"><div class="lectura-heading"><h3 id="lectura-plan">Qué reforzar primero</h3><p>Acciones sugeridas para contrastar con lo que ocurre en terreno.</p></div>
+      ${cards?`<div class="lectura-acciones">${cards}</div>`:`<p class="lectura-no-data">${esc(empty)}</p>`}</section>`;
+  }
+  function lecturaComparaciones(m,segments,unavailable){
+    if(unavailable)return '<p class="lectura-no-data">Esta vez no se pudieron cargar los cortes por área, cargo y turno.</p>';
+    const rows=segments.filter(r=>String(r.question_id)===String(m.question.id));
+    if(!rows.length)return '<p class="lectura-no-data">Todavía no hay información por área, cargo o turno para esta pregunta.</p>';
+    const groups=new Map();
+    for(const r of rows){
+      const key=r.axis+'|'+r.segment;
+      if(!groups.has(key))groups.set(key,{axis:r.axis,name:r.segment||'Sin especificar',n:reading.count(r.segment_n),choices:new Map()});
+      const group=groups.get(key);
+      group.choices.set(String(r.choice_id),reading.count(r.n));
+    }
+    const axes={area:'Área/faena',cargo:'Cargo',turno:'Turno'};
+    const panels=Object.entries(axes).map(([axis,label])=>{
+      const list=[...groups.values()].filter(g=>g.axis===axis).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name,'es-CL'));
+      const items=list.map(g=>{
+        const choices=(m.question.choices||[]).map(c=>({...c,n:g.choices.get(String(c.id))||0}));
+        const answered=choices.reduce((sum,c)=>sum+c.n,0);
+        const data=reading.summarize({...m.question,choices,answered_n:answered});
+        return `<div class="lectura-grupo"><strong>${esc(g.name)}</strong>${lecturaGrafico(data)}${lecturaBases(data)}</div>`;
+      }).join('');
+      return `<section class="lectura-eje-grupos"><h5>${esc(label)}</h5>${items||'<p class="note">Sin cortes disponibles.</p>'}</section>`;
+    }).join('');
+    return `<details class="lectura-grupos"><summary>Ver por área, cargo y turno</summary><p>Vista administrativa confidencial. En grupos pequeños el contexto puede permitir inferir una respuesta; evita compartir ese nivel de detalle.</p><div class="lectura-grupos-grid">${panels}</div></details>`;
+  }
+  function lecturaConclusiones(summaries,segments,unavailable){
+    if(!summaries.length)return '';
+    const cards=summaries.map((m,i)=>{
+      const q=m.question;
+      const options=(q.choices||[]).map(c=>{
+        const category=m.byChoice.get(String(c.id));const n=reading.count(c.n);
+        const pct=m.inconsistent?null:reading.percent(n,m.total);
+        return `<tr><th scope="row">${esc(c.text)}</th><td><span class="lectura-tipo"><i class="lectura-${esc(category)}"></i>${esc(lecturaLabel(category))}</span></td><td>${esc(n)}</td><td>${esc(reading.pctText(pct))}</td></tr>`;
+      }).join('');
+      const [title,action]=reading.actionFor(q);
+      const interpret=m.inconsistent?'Revisa el total antes de interpretar esta pregunta.'
+        : !m.valid?'No hay respuestas válidas para interpretar.'
+        : m.valid<5?'Muestra inicial. Úsala para conversar con el equipo, sin extrapolar al grupo.'
+        : m.counts.alerta||m.counts.refuerzo?action
+        : 'No se observan alternativas por reforzar ni de alerta entre las respuestas válidas.';
+      return `<details class="card lectura-pregunta" id="lectura-p${i+1}">
+        <summary><span class="lectura-pnum">P${esc(q.position)}</span><strong>${esc(q.dimension)}</strong><span>${esc(m.total)} ${m.total===1?'respuesta':'respuestas'}</span></summary>
+        <div class="lectura-pregunta-body"><h4>${esc(q.text)}</h4>
+          ${q.purpose?`<p><strong>Qué mide:</strong> ${esc(q.purpose)}</p>`:''}
+          <div class="table-wrap"><table class="table lectura-tabla"><caption>Detalle por alternativa (% sobre todas las respuestas a esta pregunta)</caption><thead><tr><th scope="col">Alternativa</th><th scope="col">Lectura</th><th scope="col">N</th><th scope="col">% del total</th></tr></thead>
+          <tbody>${options||'<tr><td colspan="4">Sin alternativas registradas.</td></tr>'}</tbody></table></div>
+          <div class="current-reading"><strong>Lectura orientativa: ${esc(title)}</strong><p>${esc(interpret)}</p></div>${lecturaComparaciones(m,segments,unavailable)}
+        </div></details>`;
+    }).join('');
+    return `<section class="lectura-detalle" aria-labelledby="lectura-detalle"><div class="lectura-heading"><h3 id="lectura-detalle">Detalle de las preguntas</h3><p>Abre una pregunta para ver las alternativas y los cortes por área, cargo y turno.</p></div>${cards}</section>`;
+  }
+  let dashboardRequest=0;
   async function adminDashboard(){
+    const request=++dashboardRequest;
+    const panel=$('#admin-content');
+    const current=()=>request===dashboardRequest&&store.tab==='dashboard'&&route()==='admin'&&panel===$('#admin-content');
     const args={p_area:store.filters.area||null,p_cargo:store.filters.cargo||null,p_turno:store.filters.turno||null};
     let data;
     try{data=await rpc('survey_admin_operational_results',args);}
     catch(err){
+      if(!current())return;
       // Compatibilidad durante la publicación: antes de ejecutar la migración
       // de Supabase se mantiene disponible el dashboard anterior.
       if(/survey_admin_operational_results|schema cache|function/i.test(fail(err)))return adminLegacyDashboard();
       throw err;
     }
-    const [opts,segments]=await Promise.all([
+    const [opts,segmentResult]=await Promise.all([
       rpc('survey_admin_options'),
-      rpc('survey_admin_operational_segments',args).catch(()=>[])
+      data.suppressed?Promise.resolve({rows:[],unavailable:false})
+        : rpc('survey_admin_operational_segments',args).then(rows=>({rows:rows||[],unavailable:false})).catch(()=>({rows:[],unavailable:true}))
     ]);
-    data.segments=segments||[];
+    if(!current())return;
+    const segments=segmentResult.rows;
+    data.segments=segments;
     store.adminOptions=opts;store.dashboard=data;
     const f=store.filters;
     const filtered=Object.values(f).some(Boolean);
     const questions=(data.questions||[]).slice().sort((a,b)=>Number(a.position)-Number(b.position));
     const participation=executiveParticipation(data.segments,questions,Number(data.selected_n||0));
-    const participatingCargos=participation.axes.cargo.length;
-    const choiceSections=questions.filter(q=>q.type==='single_choice').map(q=>{
-      const total=Number(q.answered_n||0);
-      const rows=(q.choices||[]).map(c=>{
-        const n=Number(c.n||0);const pct=total?Math.round(n*1000/total)/10:0;
-        return `<div class="answer-row"><div><strong>${esc(c.text)}</strong><div class="note">${esc(n)} respuesta${n===1?'':'s'} · ${esc(pct)}%</div></div><span class="track"><span class="fill" style="display:block;width:${Math.max(0,Math.min(100,pct))}%"></span></span></div>`;
-      }).join('');
-      return `<section class="card operational-question"><div class="q-meta">PREGUNTA ${esc(q.position)} · ${esc(q.dimension)} · N=${esc(total)}</div><h3>${esc(q.text)}</h3><div class="analysis-note"><div><span>QUÉ BUSCA</span><p>${esc(q.purpose||'Explorar esta dimensión de la experiencia de seguridad.')}</p></div><div><span>QUÉ PUEDE REFLEJAR</span><p>${esc(q.guidance||'Una oportunidad para conversar con el equipo y revisar prácticas de trabajo.')}</p></div></div><div class="answer-list">${rows||'<p class="muted">Aún no hay respuestas.</p>'}</div><div class="current-reading"><strong>Conclusión orientativa</strong><p>${esc(operationalConclusion(q,total))}</p></div>${segmentComparison(q,segments)}</section>`;
-    }).join('');
+    const participatingCargos=data.suppressed?'Protegido':segmentResult.unavailable?'—':participation.axes.cargo.length;
+    const summaries=questions.filter(q=>q.type==='single_choice').map(reading.summarize);
     const comments=(data.comments||[]).map((x,i)=>`<div class="comment-item"><strong>Comentario ${i+1}</strong><p>${esc(x)}</p></div>`).join('');
-    $('#admin-content').innerHTML=`<div class="toolbar"><div><div class="section-label">RESULTADOS OPERACIONALES · ESM</div><h2>Percepción y prácticas de seguridad</h2><p class="note">El resultado general y los gráficos por área, cargo y turno se muestran desde la primera respuesta. Vista administrativa confidencial.</p></div><div class="actions"><button class="button danger" id="dashboard-reset-open" ${Number(data.responses_total||0)>0?'':'disabled'}>Borrar y reiniciar encuesta</button><button class="button" id="export">↓ Exportar Excel</button><button class="button" id="print">▣ Imprimir</button><button class="button" id="reload">↻ Actualizar</button></div></div>
+    panel.innerHTML=`<div class="toolbar"><div><h2>Resultados de la encuesta</h2><p class="note">Percepción y prácticas de seguridad · Vista administrativa confidencial.</p></div><div class="actions"><button class="button danger" id="dashboard-reset-open" ${Number(data.responses_total||0)>0?'':'disabled'}>Borrar y reiniciar encuesta</button><button class="button" id="export">↓ Exportar Excel</button><button class="button" id="print">▣ Imprimir</button><button class="button" id="reload">↻ Actualizar</button></div></div>
       ${archiveResetPanel('dashboard-reset',Number(data.responses_total||0))}
       <div class="filters"><label class="form-label">Área<select id="filter-area">${selectOptions(opts.areas,f.area,'Todas las áreas')}</select></label><label class="form-label">Cargo<select id="filter-cargo">${selectOptions(opts.cargos,f.cargo,'Todos los cargos')}</select></label><label class="form-label">Turno<select id="filter-turno">${selectOptions(['A','B'],f.turno,'Ambos turnos')}</select></label></div>
       <div class="metrics">${metric('Encuestas recibidas',data.responses_total,'Respuestas de la nueva versión')}${metric('Encuestas analizadas',data.suppressed?'Protegido':data.selected_n,filtered?'Selección filtrada':'Resultado general')}${metric('Dimensiones evaluadas',questions.filter(q=>q.type==='single_choice').length,'Una pregunta por dimensión')}${metric('Cargos participando',participatingCargos,'Con al menos una encuesta')}</div>
-      ${data.suppressed?`<div class="card privacy"><div class="lock">🔒</div><div><strong>Resultados protegidos</strong><p>La selección contiene menos de cinco encuestas. Amplía el filtro o reúne más respuestas para evitar la identificación indirecta.</p></div></div>`:`${participation.html}<div class="operational-grid">${choiceSections}</div>${comments?`<section class="card"><h3>Sugerencias abiertas históricas</h3><p class="note">Los comentarios no incluyen nombre, RUT, código ni correo. Revisa si el propio texto contiene datos personales antes de compartirlo.</p>${comments}</section>`:''}`}
+      ${data.suppressed?`<div class="card privacy"><div class="lock">🔒</div><div><strong>Resultados protegidos</strong><p>Amplía el filtro o reúne más respuestas para consultar el desglose de esta selección.</p></div></div>`:`
+        ${lecturaMapa(summaries)}${lecturaPlan(summaries)}
+        ${segmentResult.unavailable?'<div class="card lectura-card"><p class="muted">Esta vez no se pudo cargar la participación por área, cargo y turno.</p></div>':participation.html}
+        ${lecturaConclusiones(summaries,segments,segmentResult.unavailable)}
+        ${comments?`<section class="card"><h3>Sugerencias abiertas históricas</h3><p class="note">Los comentarios no incluyen nombre, RUT, código ni correo. Revisa si el propio texto contiene datos personales antes de compartirlo.</p>${comments}</section>`:''}`}
       <p class="note privacy-note">Uso ético: interpreta tendencias y brechas colectivas. Las alternativas no se presentan como respuestas “buenas” o “malas” y no deben utilizarse para sancionar trabajadores.</p>`;
     ['area','cargo','turno'].forEach(id=>$('#filter-'+id).addEventListener('change',e=>{store.filters[id]=e.target.value;adminDashboard().catch(err=>$('#admin-content').innerHTML=banner(fail(err)));}));
     $('#reload').addEventListener('click',()=>adminDashboard());$('#print').addEventListener('click',()=>print());
-    $('#export').disabled=!!data.suppressed;$('#export').addEventListener('click',()=>exportOperationalExcel(data));
+    $('#export').disabled=!!data.suppressed;$('#export').addEventListener('click',()=>exportOperationalExcel(data,summaries,{...f}));
+    panel.querySelectorAll('[data-lectura-target]').forEach(button=>button.addEventListener('click',()=>{
+      const detail=document.getElementById(button.dataset.lecturaTarget);
+      if(!detail)return;
+      detail.open=true;
+      detail.querySelector('summary')?.focus({preventScroll:true});
+      detail.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+    }));
     wireArchiveReset('dashboard-reset',Number(data.responses_total||0));
   }
-  async function exportOperationalExcel(data){
+  async function exportOperationalExcel(data,summaries,filters){
+    const decimals=v=>v==null?'':round1(v);
+    const dimensions=summaries.map(m=>({
+      Pregunta:m.question.position,Dimensión:m.question.dimension,'Respuestas totales':m.total,
+      'Respuestas válidas':m.inconsistent?'':m.valid,
+      'Favorable (%)':decimals(m.shares.favorable),'Por reforzar (%)':decimals(m.shares.refuerzo),
+      'Señal de alerta (%)':decimals(m.shares.alerta),'No aplica / No ha ocurrido':m.counts.na,
+      'Sin clasificación':m.counts.unclassified,
+      'Pidieron continuar al menos alguna vez (P3)':m.frequency&&!m.inconsistent?m.frequency.any:'',
+      'Frecuentemente o siempre (P3)':m.frequency&&!m.inconsistent?m.frequency.frequent:'',
+      Observación:m.inconsistent?'El desglose no coincide con el total':m.valid>0&&m.valid<5?'Muestra inicial':''
+    }));
+    const actions=reading.suggestedPlan(summaries).items.map((a,i)=>({
+      Prioridad:i+1,Pregunta:a.position,Tema:a.title,'Señal observada':a.signal,'Primer paso':a.action,'Cómo verificarlo':a.verification
+    }));
+    const byQuestion=new Map(summaries.map(m=>[String(m.question.id),m]));
     const rows=[];
-    for(const q of data.questions||[]){
-      if(q.type!=='single_choice')continue;
-      const total=Number(q.answered_n||0);
-      for(const c of q.choices||[])rows.push({Pregunta:q.position,Dimensión:q.dimension,'Qué busca':q.purpose||'','Qué puede reflejar':q.guidance||'',Texto:q.text,Alternativa:c.text,Respuestas:Number(c.n||0),'Porcentaje':total?Math.round(Number(c.n||0)*1000/total)/10:0,'Total pregunta':total});
+    for(const m of summaries){
+      const q=m.question;
+      for(const c of q.choices||[])rows.push({Pregunta:q.position,Dimensión:q.dimension,'Qué busca':q.purpose||'','Qué puede reflejar':q.guidance||'',Texto:q.text,Alternativa:c.text,Lectura:lecturaLabel(m.byChoice.get(String(c.id))),Respuestas:reading.count(c.n),'% sobre total pregunta':decimals(m.inconsistent?null:reading.percent(reading.count(c.n),m.total)),'Total pregunta':m.total});
     }
     const comments=(data.comments||[]).map((x,i)=>({N:i+1,Comentario:x}));
     if(!window.XLSX){
@@ -408,20 +524,34 @@
     }
     if(window.XLSX){
       const wb=XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(dimensions),'Por dimensión');
+      if(actions.length)XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(actions),'Acciones sugeridas');
       XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Resultados');
-      const segmentRows=(data.segments||[]).map(x=>({Pregunta:(data.questions||[]).find(q=>String(q.id)===String(x.question_id))?.position||'',Eje:x.axis,Grupo:x.segment,'N grupo':x.segment_n,Alternativa:x.choice_text,Respuestas:x.n,Puntaje:x.score??''}));
+      const segmentRows=(data.segments||[]).map(x=>{
+        const m=byQuestion.get(String(x.question_id));
+        return {Pregunta:m?.question.position||'',Eje:x.axis,Grupo:x.segment,'N grupo':x.segment_n,Alternativa:x.choice_text,
+          Lectura:lecturaLabel(m?.byChoice.get(String(x.choice_id))),Respuestas:x.n,Puntaje:x.score??''};
+      });
       if(segmentRows.length)XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(segmentRows),'Comparación grupos');
       const participation=participationAxes(data.segments,data.questions||[]);
       const participationRows=[];
       for(const [axis,items] of Object.entries(participation))for(const x of items)participationRows.push({Eje:axis==='area'?'Área/faena':axis==='cargo'?'Cargo':'Turno',Grupo:x.name,Encuestas:x.n,Porcentaje:data.selected_n?round1(Number(x.n||0)*100/Number(data.selected_n)):0});
       if(participationRows.length)XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(participationRows),'Participación');
-      XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(comments),'Comentarios');
-      XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Encuestas recibidas',data.responses_total],['Encuestas analizadas',data.selected_n],['Preguntas vigentes',7],['Cargos participando',participation.cargo.length],['Generado',new Date().toLocaleString('es-CL')]]),'Resumen');
+      if(comments.length)XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(comments),'Comentarios');
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([
+        ['Encuestas recibidas',data.responses_total],['Encuestas analizadas',data.selected_n],['Preguntas vigentes',summaries.length],
+        ['Cargos participando',participation.cargo.length||((data.selected_n||0)>0?'No disponible':0)],
+        ['Filtro de área',filters.area||'Todas las áreas'],['Filtro de cargo',filters.cargo||'Todos los cargos'],
+        ['Filtro de turno',filters.turno||'Ambos turnos'],['Generado',new Date().toLocaleString('es-CL')],
+        ['Base de los porcentajes por dimensión','Solo respuestas clasificadas como favorable, por reforzar o alerta'],
+        ['Lectura','Interna y orientativa. No equivale a una evaluación CEAL-SM ni a un Safety Test.']
+      ]),'Resumen');
       XLSX.writeFile(wb,'ESM_resultados_encuesta_operacional.xlsx');
       return;
     }
-    const safe=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-    const csv='\ufeff'+[['Pregunta','Dimensión','Qué busca','Qué puede reflejar','Texto','Alternativa','Respuestas','Porcentaje','Total pregunta'],...rows.map(r=>[r.Pregunta,r.Dimensión,r['Qué busca'],r['Qué puede reflejar'],r.Texto,r.Alternativa,r.Respuestas,r.Porcentaje,r['Total pregunta']])].map(r=>r.map(safe).join(';')).join('\r\n');
+    const safe=v=>{let s=String(v??'');if(typeof v==='string'&&/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
+    const headers=['Pregunta','Dimensión','Qué busca','Qué puede reflejar','Texto','Alternativa','Lectura','Respuestas','% sobre total pregunta','Total pregunta'];
+    const csv='\ufeff'+[headers,...rows.map(r=>headers.map(h=>r[h]))].map(r=>r.map(safe).join(';')).join('\r\n');
     const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='ESM_resultados_encuesta_operacional.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   // Gestión de respuestas: nunca muestra registros individuales ni respuestas crudas.

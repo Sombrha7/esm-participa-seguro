@@ -400,6 +400,125 @@
 .esm-encuesta .segment-details summary, .esm-encuesta .segment-axis h4 { color: var(--primary); }
 .esm-encuesta .segment-details[open] summary, .esm-encuesta .segment-focus { background: var(--light); }
 .esm-encuesta .segment-focus { color: #21436c; }
+
+/* Lectura por dimensión; el color acompaña a la etiqueta y al porcentaje. */
+.esm-encuesta #admin-content {
+  --lectura-verde: #14754c;
+  --lectura-ambar: #b37613;
+  --lectura-rojo: #b23b4f;
+  --lectura-neutro: #66758a;
+  --lectura-columnas: minmax(155px, .95fr) minmax(200px, 1.9fr) minmax(112px, .57fr);
+}
+.esm-encuesta .lectura-card { margin-block: 18px; padding: clamp(16px, 2.4vw, 27px); }
+.esm-encuesta .lectura-mapa { border-top: 4px solid var(--esm-azul-medio); }
+.esm-encuesta .lectura-heading h3 { color: var(--primary); margin: 0; font-size: clamp(1.2rem, 2.05vw, 1.5rem); line-height: 1.2; }
+.esm-encuesta .lectura-heading p { margin: 6px 0 0; color: var(--muted); font-size: .94rem; }
+.esm-encuesta .lectura-leyenda {
+  display: flex; flex-wrap: wrap; column-gap: 1.12rem; row-gap: .32rem;
+  list-style: none; padding: 0; margin: 1rem 0 .78rem; color: var(--ink); font-size: .875rem;
+}
+.esm-encuesta .lectura-leyenda li,
+.esm-encuesta .lectura-valores span,
+.esm-encuesta .lectura-tipo { display: inline-flex; align-items: center; gap: .38rem; }
+.esm-encuesta .lectura-leyenda i,
+.esm-encuesta .lectura-valores i,
+.esm-encuesta .lectura-tipo i { display: inline-block; width: .63rem; height: .63rem; border-radius: 50%; flex: 0 0 .63rem; }
+.esm-encuesta .lectura-favorable { background: var(--lectura-verde); }
+.esm-encuesta .lectura-refuerzo { background: var(--lectura-ambar); }
+.esm-encuesta .lectura-alerta { background: var(--lectura-rojo); }
+.esm-encuesta .lectura-na, .esm-encuesta .lectura-unclassified { background: var(--lectura-neutro); }
+.esm-encuesta .lectura-eje,
+.esm-encuesta .lectura-fila { display: grid; grid-template-columns: var(--lectura-columnas); align-items: center; gap: 15px; }
+.esm-encuesta .lectura-eje { padding: 6px 0 5px; font-size: .78rem; color: var(--muted); }
+.esm-encuesta .lectura-eje > div { display: flex; justify-content: space-between; align-items: center; }
+.esm-encuesta .lectura-fila { min-height: 64px; padding: 9px 0; border-top: 1px solid var(--border); }
+.esm-encuesta .lectura-fila:last-child { border-bottom: 1px solid var(--border); }
+.esm-encuesta .lectura-dimension {
+  display: flex; align-items: baseline; min-width: 0; gap: .54rem; text-align: left;
+  background: transparent; border: 0; padding: .35rem 0; color: var(--primary);
+  font-size: .94rem; border-radius: 5px; overflow-wrap: anywhere;
+}
+.esm-encuesta .lectura-dimension:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.esm-encuesta .lectura-dimension small, .esm-encuesta .lectura-pnum {
+  color: var(--primary); background: var(--light); border: 1px solid var(--border); border-radius: 6px;
+  font-size: .74rem; line-height: 1.2; font-weight: 700; padding: .16rem .33rem;
+}
+.esm-encuesta .lectura-plot { min-inline-size: 0; }
+.esm-encuesta .lectura-barra {
+  display: flex; background: #edf1f8; height: .86rem; overflow: hidden; border-radius: .26rem;
+  outline: 1px solid #17385c26; outline-offset: -1px;
+}
+.esm-encuesta .lectura-tramo + .lectura-tramo { box-shadow: -1px 0 #fff9; }
+.esm-encuesta .lectura-valores {
+  display: flex; flex-wrap: wrap; gap: .24rem .9rem; margin-top: .23rem;
+  color: var(--ink); font-size: .77rem; font-variant-numeric: tabular-nums;
+}
+.esm-encuesta .lectura-valores i { width: .49rem; height: .49rem; flex-basis: .49rem; }
+.esm-encuesta .lectura-base { display: flex; flex-direction: column; align-items: flex-start; gap: .08rem; min-width: 0; color: var(--muted); font-size: .78rem; }
+.esm-encuesta .lectura-base strong { color: var(--ink); font-size: .83rem; }
+.esm-encuesta .lectura-base .lectura-muestra { color: #775219; background: #fff5dc; border-radius: 4px; padding: 0 .3rem; }
+.esm-encuesta .lectura-no-data { margin: .4rem 0; font-size: .875rem; color: var(--muted); }
+.esm-encuesta .lectura-reporte {
+  margin: 1rem 0 .85rem; background: var(--light); border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--primary); padding: .75rem .9rem; border-radius: 8px;
+}
+.esm-encuesta .lectura-reporte-etiqueta { font-size: .75rem; font-weight: 800; letter-spacing: .04em; color: var(--primary); }
+.esm-encuesta .lectura-reporte p { margin: .33rem 0 0; color: var(--ink); font-size: .9rem; }
+.esm-encuesta :is(.lectura-metodo,.lectura-grupos) summary { color: var(--primary); font-size: .91rem; font-weight: 700; cursor: pointer; padding: .34rem 0; }
+.esm-encuesta .lectura-metodo { margin-top: .5rem; }
+.esm-encuesta .lectura-metodo ul { color: var(--muted); font-size: .87rem; padding-left: 1.25rem; margin: .4rem 0 0; }
+.esm-encuesta .lectura-metodo li + li { margin-top: .34rem; }
+.esm-encuesta .lectura-acciones { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 13px; margin-top: .92rem; }
+.esm-encuesta .lectura-accion { min-width: 0; border: 1px solid var(--border); background: #f9fbff; border-radius: 10px; padding: 13px; }
+.esm-encuesta .lectura-accion-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
+.esm-encuesta .lectura-accion-meta span { display: grid; place-items: center; width: 1.65rem; height: 1.65rem; border-radius: 6px; background: var(--primary); color: #fff; font-size: .85rem; font-weight: 800; }
+.esm-encuesta .lectura-accion-meta small { font-size: .78rem; color: var(--muted); font-weight: 700; }
+.esm-encuesta .lectura-accion h4 { margin: .55rem 0 .2rem; color: var(--ink); font-size: 1rem; line-height: 1.31; }
+.esm-encuesta .lectura-accion .lectura-evidencia { margin: 0 0 .65rem; font-size: .85rem; color: var(--primary); }
+.esm-encuesta .lectura-accion dl { margin: 0; font-size: .87rem; }
+.esm-encuesta .lectura-accion dt { color: var(--ink); font-weight: 700; margin: .48rem 0 .14rem; }
+.esm-encuesta .lectura-accion dd { margin: 0; color: var(--muted); }
+.esm-encuesta .lectura-detalle { margin-block: 19px; display: grid; gap: .65rem; }
+.esm-encuesta .lectura-pregunta { padding: 0; scroll-margin-top: 1rem; }
+.esm-encuesta .lectura-pregunta > summary {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .55rem;
+  padding: .85rem 1rem; cursor: pointer; color: var(--primary); list-style: none;
+}
+.esm-encuesta .lectura-pregunta > summary::-webkit-details-marker { display: none; }
+.esm-encuesta .lectura-pregunta > summary::after { content: '+'; font-size: 1.2rem; margin-left: .2rem; line-height: 1; }
+.esm-encuesta .lectura-pregunta[open] > summary::after { content: '−'; }
+.esm-encuesta .lectura-pregunta > summary > strong { flex: 1; }
+.esm-encuesta .lectura-pregunta > summary > span:last-child { color: var(--muted); font-size: .84rem; }
+.esm-encuesta .lectura-pregunta-body { padding: .85rem 1rem 1rem; border-top: 1px solid var(--border); }
+.esm-encuesta .lectura-pregunta-body h4 { font-size: 1.09rem; margin: 0; }
+.esm-encuesta .lectura-pregunta-body p { font-size: .9rem; }
+.esm-encuesta .lectura-tabla caption { text-align: left; font-size: .8rem; padding-bottom: .38rem; color: var(--muted); }
+.esm-encuesta .lectura-tabla :is(th,td):nth-child(n+3) { text-align: end; white-space: nowrap; }
+.esm-encuesta .lectura-tabla tbody th { font-size: .87rem; font-weight: 650; }
+.esm-encuesta .lectura-tabla td { font-size: .82rem; }
+.esm-encuesta .lectura-grupos { margin-top: .75rem; }
+.esm-encuesta .lectura-grupos-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .8rem; }
+.esm-encuesta .lectura-eje-grupos { min-width: 0; padding: .75rem; border: 1px solid var(--border); border-radius: 8px; }
+.esm-encuesta .lectura-eje-grupos h5 { margin: 0 0 .4rem; font-size: .91rem; color: var(--primary); }
+.esm-encuesta .lectura-grupo { display: grid; gap: .24rem; padding: .5rem 0; border-top: 1px solid var(--border); }
+.esm-encuesta .lectura-grupo > strong { font-size: .88rem; overflow-wrap: anywhere; }
+.esm-encuesta .lectura-grupo .lectura-base { flex-direction: row; flex-wrap: wrap; gap: .22rem .42rem; }
+
+@media(max-width: 54rem) {
+  .esm-encuesta #admin-content { --lectura-columnas: minmax(125px,.98fr) minmax(140px,1.6fr) minmax(88px,.62fr); }
+  .esm-encuesta .lectura-acciones, .esm-encuesta .lectura-grupos-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media(max-width: 37rem) {
+  .esm-encuesta .lectura-eje { display: none; }
+  .esm-encuesta .lectura-fila { grid-template-columns: minmax(0,1fr); gap: .26rem; padding-block: .54rem; }
+  .esm-encuesta .lectura-fila > .lectura-base { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: .22rem .5rem; }
+  .esm-encuesta .lectura-acciones, .esm-encuesta .lectura-grupos-grid { grid-template-columns: minmax(0,1fr); }
+}
+@media print {
+  .esm-encuesta .lectura-barra { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .esm-encuesta .lectura-fila, .esm-encuesta .lectura-accion { break-inside: avoid; }
+  .esm-encuesta .lectura-pregunta:not([open]), .esm-encuesta .lectura-detalle:not(:has(.lectura-pregunta[open])) { display: none; }
+}
 .esm-encuesta .table th { background: var(--light); color: var(--esm-azul-oscuro); }
 .esm-encuesta .archive-list-item.active { border-color: var(--esm-azul-medio); background: var(--light); box-shadow: inset 4px 0 var(--esm-azul-medio); }
 
